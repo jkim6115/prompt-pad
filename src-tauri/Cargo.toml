@@ -1,0 +1,38 @@
+[package]
+name = "prompt-pad"
+version = "0.2.0"
+description = "Claude Code의 Ctrl+G로 열리는 작은 글쓰기 창"
+license = "MIT"
+edition = "2021"
+
+# 실행 파일 이름은 반드시 code여야 한다.
+# Claude Code가 이 이름을 별도 창 편집기로 알아보고 대화 화면을 그대로 둔다.
+[[bin]]
+name = "code"
+path = "src/main.rs"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# 자동 시험용. 배포판에는 넣지 않는다.
+selftest = []
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+ignore = "0.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSWindow", "NSResponder"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

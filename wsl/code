@@ -1,0 +1,24 @@
+#!/bin/bash
+# WSL에서 윈도우용 PromptPad를 부른다. 이 파일 이름도 반드시 code여야 한다.
+here=$(dirname "$(readlink -f "$0")")
+exe=$(cat "$here/exe-path") || exit 1
+
+file=
+for arg; do [[ $arg == -* ]] || file=$arg; done
+for _ in 1 2; do [[ ! -e $file && $file =~ ^(.+):[0-9]+$ ]] && file=${BASH_REMATCH[1]}; done
+[[ -n $file ]] || { echo "prompt-pad: 열 파일이 없습니다" >&2; exit 1; }
+
+args=(--root "$(wslpath -w "$PWD")")
+# 홈 폴더나 그 위에서는 전체를 훑지 않는다.
+if [[ $HOME/ != "${PWD%/}/"* ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  # 창이 먼저 뜨도록 목록은 뒤에서 만들고, 다 쓴 뒤 이름을 바꾼다.
+  {
+    git ls-files -zco --exclude-standard 2>/dev/null ||
+      timeout 3 find . -type f -not -path '*/.git/*' -not -path '*/node_modules/*' -printf '%P\0'
+  } >"$tmp/part" 2>/dev/null </dev/null && mv "$tmp/part" "$tmp/files" || mv "$tmp/part" "$tmp/files" 2>/dev/null &
+  args+=(--files "$(wslpath -w "$tmp")\\files")
+fi
+
+"$exe" "${args[@]}" "$(wslpath -w "$file")" </dev/null
