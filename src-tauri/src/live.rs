@@ -91,7 +91,7 @@ impl Live {
         const BUSY: &str = "Claude Code 입력창에 넣지 못했습니다. \
             권한 확인 창이나 기록 화면을 닫고 다시 눌러 주세요.";
         match status(&self.id) {
-            None => return Err("이 창을 연 터미널을 찾을 수 없습니다. 글을 복사해 두세요.".into()),
+            None => return Err("이 창을 연 터미널을 찾을 수 없습니다.".into()),
             Some(s) if s == "blocked" => return Err(BUSY.into()),
             _ => {}
         }
@@ -99,7 +99,7 @@ impl Live {
         let pending = self.dir.join("pending");
         fs::write(self.dir.join("part"), text)
             .and_then(|_| fs::rename(self.dir.join("part"), &pending))
-            .map_err(|e| format!("저장하지 못했습니다. 글을 복사해 두세요. ({e})"))?;
+            .map_err(|e| format!("저장하지 못했습니다. ({e})"))?;
 
         let pressed = hc(&["keys", &self.id, "ctrl+g"]).is_some();
         let deadline = Instant::now() + Duration::from_secs(if pressed { 4 } else { 0 });

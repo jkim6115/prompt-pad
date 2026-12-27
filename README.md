@@ -39,6 +39,7 @@ irm https://raw.githubusercontent.com/jkim6115/prompt-pad/main/install.ps1 | iex
 | `Cmd+Enter`, `Cmd+S` | `Ctrl+Enter`, `Ctrl+S` | 저장하고 입력창으로 돌아가기 |
 
 창을 그냥 닫아도 저장됩니다. 돌아온 글은 입력창에서 Enter를 눌러 보냅니다.
+저장하지 못하면 창이 닫히지 않습니다. 이때 창을 한 번 더 닫으면 글을 클립보드에 복사하고 닫습니다.
 
 `.gitignore`에 있는 파일은 `@` 목록에 나오지 않습니다.
 홈 폴더에서 Claude Code를 실행했다면 `@폴더/`처럼 한 단계씩 찾습니다.

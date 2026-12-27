@@ -9,6 +9,10 @@ static SAVED: OnceLock<(File, libc::termios)> = OnceLock::new();
 pub fn quiet() {
     let Ok(tty) = File::options().read(true).write(true).open("/dev/tty") else { return };
     unsafe {
+        // Claude가 뒤에서 실행한 git commit 등에서 불렸다면 터미널은 우리 것이 아니다.
+        if libc::tcgetpgrp(tty.as_raw_fd()) != libc::getpgrp() {
+            return;
+        }
         let mut mode: libc::termios = std::mem::zeroed();
         if libc::tcgetattr(tty.as_raw_fd(), &mut mode) != 0 {
             return;

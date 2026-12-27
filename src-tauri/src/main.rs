@@ -23,7 +23,7 @@ struct Pad {
     root: PathBuf,
     list: Option<PathBuf>,
     indexed: bool,
-    /// 화면이 글을 받아 갔는지. 그 전에는 저장할 것이 없으니 바로 닫아도 된다.
+    /// 화면에 글이 채워졌는지. 그 전에는 저장할 것이 없으니 바로 닫아도 된다.
     loaded: AtomicBool,
     #[cfg(target_os = "macos")]
     live: Option<live::Live>,
@@ -38,7 +38,7 @@ impl Pad {
             return live.deliver(text);
         }
         std::fs::write(&self.file, text)
-            .map_err(|e| format!("저장하지 못했습니다. 글을 복사해 두세요. ({e})"))
+            .map_err(|e| format!("저장하지 못했습니다. ({e})"))
     }
 }
 
@@ -62,8 +62,12 @@ struct Loaded {
 
 #[tauri::command]
 fn load(pad: State<Pad>) -> Loaded {
-    pad.loaded.store(true, Ordering::SeqCst);
     Loaded { text: pad.original.clone(), indexed: pad.indexed }
+}
+
+#[tauri::command]
+fn ready(pad: State<Pad>) {
+    pad.loaded.store(true, Ordering::SeqCst);
 }
 
 #[tauri::command(async)]
@@ -85,13 +89,35 @@ fn finish(app: AppHandle, pad: State<Pad>, text: String) -> Result<(), String> {
     if text != pad.original {
         pad.save(&text)?;
     }
+    leave(&app, &pad);
+    Ok(())
+}
+
+/// 저장할 곳이 없어졌을 때. 글을 클립보드에 남기고 닫는다.
+#[tauri::command(async)]
+fn abandon(app: AppHandle, pad: State<Pad>, text: String) -> Result<(), String> {
+    copy(text).map_err(|e| format!("클립보드에 복사하지 못했습니다. 글을 직접 복사해 두세요. ({e})"))?;
+    leave(&app, &pad);
+    Ok(())
+}
+
+fn copy(text: String) -> Result<(), String> {
+    // 시험이 쓰던 클립보드를 지우지 않게 한다.
+    #[cfg(feature = "selftest")]
+    if let Ok(file) = std::env::var("PROMPT_PAD_TEST_CLIPBOARD") {
+        return std::fs::write(file, text).map_err(|e| e.to_string());
+    }
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| e.to_string())
+}
+
+/// 쓰던 앱으로 돌아가며 끝낸다.
+fn leave(app: &AppHandle, #[allow(unused)] pad: &Pad) {
     #[cfg(target_os = "macos")]
     if let Some(previous) = &pad.previous_app {
         previous.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    quit(&app);
-    Ok(())
+    quit(app);
 }
 
 /// Claude Code는 VS Code 형식(파일:줄[:칸])으로 넘긴다.
@@ -196,7 +222,9 @@ fn main() {
                 .build(),
         )
         .manage(pad)
-        .invoke_handler(tauri::generate_handler![load, project_files, list_dir, finish])
+        .invoke_handler(tauri::generate_handler![
+            load, ready, project_files, list_dir, finish, abandon
+        ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             {

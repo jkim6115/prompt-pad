@@ -6,7 +6,11 @@ base=${PROMPT_PAD_BASE:-https://github.com/jkim6115/prompt-pad/releases/latest/d
 dir=$HOME/.local/share/prompt-pad
 settings=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json
 die() { echo "$*" >&2; exit 1; }
-fetch() { curl -fL --progress-bar "$base/$1" -o "$2.new" && chmod +x "$2.new" && mv -f "$2.new" "$2"; }
+fetch() {
+  curl -fL --progress-bar "$base/$1" -o "$2.new" || die "$1 을 내려받지 못했습니다."
+  chmod +x "$2.new"
+  mv -f "$2.new" "$2" || die "$2 을 바꾸지 못했습니다. 열려 있는 PromptPad 창을 닫고 다시 실행하세요."
+}
 
 mkdir -p "$dir"
 code=0
@@ -20,7 +24,7 @@ elif command -v wslpath >/dev/null && command -v powershell.exe >/dev/null; then
   [[ -n $appdata ]] || die "윈도우의 LOCALAPPDATA 폴더를 찾지 못했습니다."
   exe=$(wslpath -u "$appdata")/prompt-pad/code.exe
   mkdir -p "$(dirname "$exe")"
-  fetch code-windows-x64.exe "$exe" || die "열려 있는 PromptPad 창이 있으면 닫고 다시 실행하세요."
+  fetch code-windows-x64.exe "$exe"
   fetch code-wsl "$dir/code"
   printf '%s\n' "$exe" >"$dir/exe-path"
   mkdir -p "$(dirname "$settings")"

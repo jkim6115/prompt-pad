@@ -1,7 +1,7 @@
-// 커서 바로 앞의 @검색어. 없으면 null.
+// 커서 바로 앞의 @검색어. 공백이 있는 경로는 @"검색어 꼴이다. 없으면 null.
 function mentionAt(text, caret) {
-  const m = /(?:^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
-  return m && { start: caret - m[1].length - 1, query: m[1] };
+  const m = /(?:^|\s)(@(?:"([^"\n]*)|([^\s@"]*)))$/.exec(text.slice(0, caret));
+  return m && { start: caret - m[1].length, end: caret, query: m[2] ?? m[3] };
 }
 
 // 파일 이름에 들어 있는 것 > 경로에 들어 있는 것 > 글자가 순서대로 있는 것.
