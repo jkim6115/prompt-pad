@@ -18,13 +18,14 @@ invoke("load").then((loaded) => {
 }, showError);
 
 function showError(e) {
-  error.textContent = `저장하지 못했습니다. 글을 복사해 두세요. (${e})`;
+  error.textContent = String(e);
   error.hidden = false;
 }
 
 async function finish() {
   if (finishing) return;
   finishing = true;
+  error.hidden = true;
   // 초점을 빼서 조합 중인 한글을 확정한 뒤 읽는다.
   box.blur();
   await new Promise((r) => setTimeout(r, 0));

@@ -43,6 +43,16 @@ irm https://raw.githubusercontent.com/jkim6115/prompt-pad/main/install.ps1 | iex
 `.gitignore`에 있는 파일은 `@` 목록에 나오지 않습니다.
 홈 폴더에서 Claude Code를 실행했다면 `@폴더/`처럼 한 단계씩 찾습니다.
 
+### 허더 안에서 (macOS)
+
+[허더](https://herdr.dev)의 `hc` 터미널에서는 글쓰기 창이 떠 있어도 Claude Code가 멈추지 않습니다.
+대화를 스크롤하거나 답변이 나오는 것을 보면서 쓸 수 있습니다.
+
+- 창을 띄워 둔 채 입력창에 직접 친 글은 글쓰기 창의 글로 바뀝니다.
+- 권한 확인 창이 떠 있으면 글을 넣지 못합니다. 이때는 창이 닫히지 않으니, 확인 창을 닫고 다시 저장하세요.
+
+다른 터미널에서는 글쓰기 창을 닫을 때까지 Claude Code가 멈춥니다.
+
 ## 제거
 
 `settings.json`의 `env`에서 `EDITOR`를 지우고 설치 폴더를 삭제합니다.

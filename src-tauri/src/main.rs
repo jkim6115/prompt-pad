@@ -1,11 +1,16 @@
 // Claude Code의 Ctrl+G로 열리는 작은 글쓰기 창.
 //   code [-g] <파일[:줄[:칸]]>             창을 닫을 때까지 기다렸다가 끝난다.
 //   code --root <폴더> [--files <목록>] …  WSL 스크립트가 쓴다.
+//   code --live <폴더> <터미널>            live.rs가 쓴다.
 //   code --setup <settings.json> <편집기>  Claude Code 설정에 등록한다.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod files;
+#[cfg(target_os = "macos")]
+mod live;
 mod setup;
+#[cfg(target_os = "macos")]
+mod tty;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +26,32 @@ struct Pad {
     /// 화면이 글을 받아 갔는지. 그 전에는 저장할 것이 없으니 바로 닫아도 된다.
     loaded: AtomicBool,
     #[cfg(target_os = "macos")]
+    live: Option<live::Live>,
+    #[cfg(target_os = "macos")]
     previous_app: Option<objc2::rc::Retained<objc2_app_kit::NSRunningApplication>>,
+}
+
+impl Pad {
+    fn save(&self, text: &str) -> Result<(), String> {
+        #[cfg(target_os = "macos")]
+        if let Some(live) = &self.live {
+            return live.deliver(text);
+        }
+        std::fs::write(&self.file, text)
+            .map_err(|e| format!("저장하지 못했습니다. 글을 복사해 두세요. ({e})"))
+    }
+}
+
+/// 뒷정리를 하고 끝낸다.
+fn quit(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(live) = &app.state::<Pad>().live {
+            live.clean();
+        }
+        tty::restore();
+    }
+    app.exit(0);
 }
 
 #[derive(serde::Serialize)]
@@ -53,14 +83,14 @@ fn list_dir(pad: State<Pad>, dir: String) -> Vec<String> {
 #[tauri::command(async)]
 fn finish(app: AppHandle, pad: State<Pad>, text: String) -> Result<(), String> {
     if text != pad.original {
-        std::fs::write(&pad.file, &text).map_err(|e| e.to_string())?;
+        pad.save(&text)?;
     }
     #[cfg(target_os = "macos")]
     if let Some(previous) = &pad.previous_app {
         previous.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    app.exit(0);
+    quit(&app);
     Ok(())
 }
 
@@ -95,6 +125,8 @@ fn fail(message: &str) -> ! {
 
 fn main() {
     let (mut file, mut root, mut list) = (None, None, None);
+    #[cfg(target_os = "macos")]
+    let mut live = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -103,6 +135,15 @@ fn main() {
                     fail("--setup <settings.json> <편집기>")
                 };
                 std::process::exit(setup::run(Path::new(&settings), &editor));
+            }
+            #[cfg(target_os = "macos")]
+            "--live" => {
+                let (Some(dir), Some(id)) = (args.next(), args.next()) else {
+                    fail("--live <폴더> <터미널>")
+                };
+                let Some(opened) = live::Live::open(dir.into(), id) else { return };
+                file = Some(opened.draft().to_string_lossy().into_owned());
+                live = Some(opened);
             }
             "--root" => root = args.next().map(PathBuf::from),
             "--files" => list = args.next().map(PathBuf::from),
@@ -113,6 +154,10 @@ fn main() {
     let Some(file) = file.map(|f| strip_position(&f)) else {
         fail("열 파일이 없습니다")
     };
+    #[cfg(target_os = "macos")]
+    if live.is_none() && live::handle(&file) {
+        return;
+    }
     let original = match std::fs::read_to_string(&file) {
         Ok(text) => text.replace("\r\n", "\n"),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -131,11 +176,18 @@ fn main() {
         indexed,
         loaded: AtomicBool::new(false),
         #[cfg(target_os = "macos")]
+        live,
+        #[cfg(target_os = "macos")]
         previous_app: objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication(),
     };
 
     #[cfg(target_os = "macos")]
-    silence_system_logs();
+    {
+        if pad.live.is_none() {
+            tty::quiet();
+        }
+        silence_system_logs();
+    }
 
     tauri::Builder::default()
         .plugin(
@@ -175,6 +227,17 @@ fn main() {
                 );
             }
             window.set_focus()?;
+            #[cfg(target_os = "macos")]
+            if let Some(dir) = app.state::<Pad>().live.as_ref().map(|l| l.dir().to_owned()) {
+                // 창이 있는데 Ctrl+G를 또 누르면 앞으로 가져온다.
+                let window = window.clone();
+                std::thread::spawn(move || loop {
+                    if live::Live::wants_focus(&dir) {
+                        let _ = window.set_focus();
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                });
+            }
             #[cfg(feature = "selftest")]
             if let Ok(js) = std::env::var("PROMPT_PAD_TEST_JS") {
                 std::thread::spawn(move || {
@@ -199,7 +262,7 @@ fn request_finish(app: &AppHandle) {
     if app.state::<Pad>().loaded.load(Ordering::SeqCst) {
         let _ = app.emit("finish", ());
     } else {
-        app.exit(0);
+        quit(app);
     }
 }
 

@@ -36,3 +36,37 @@ want=$'첫 줄\n둘째 줄\n@skip 숨김 @src/main.rs @"src/hello world.txt" '
 got=$(cat "$file"; printf .)
 [[ $got == "$want." ]] || { printf '다릅니다:\n%s\n' "$got" >&2; exit 1; }
 echo "e2e 통과"
+
+[[ $(uname -s) == Darwin ]] || exit 0
+# 허더 안: Ctrl+G는 바로 끝나고, 다 쓰면 가짜 hc가 Ctrl+G를 다시 눌러 새 파일로 글이 온다.
+mkdir "$tmp/bin"
+cat >"$tmp/bin/hc" <<'HC'
+#!/bin/bash
+case $1 in
+  get) echo "{\"state\":\"live\",\"status\":\"$(cat "$FAKE/status")\"}" ;;
+  keys) echo "$*" >>"$FAKE/keys"; printf old >"$FAKE/claude-prompt-2.md"; "$FAKE_EXE" -g "$FAKE/claude-prompt-2.md:1" ;;
+esac
+HC
+chmod +x "$tmp/bin/hc"
+export FAKE=$tmp FAKE_EXE=$exe HC_TERMINAL_ID=e2e$$ PATH=$tmp/bin:$PATH
+state=${TMPDIR%/}/prompt-pad/$HC_TERMINAL_ID
+trap 'rm -rf "$tmp" "$state"' EXIT
+echo blocked >"$tmp/status"
+printf '첫 줄' >"$tmp/claude-prompt-1.md"
+js='(async () => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const save = () => document.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "s", code: "KeyS", metaKey: true, cancelable: true }));
+  document.execCommand("insertText", false, "\n둘째 줄"); save(); await wait(3000);
+  if (!document.getElementById("error").hidden) document.execCommand("insertText", false, " 재시도");
+  save();
+})()'
+start=$SECONDS
+PROMPT_PAD_TEST_JS=$js "$exe" -g "$tmp/claude-prompt-1.md:1"
+(( SECONDS - start < 3 )) || { echo "바로 끝나지 않았습니다" >&2; exit 1; }
+sleep 4.5
+[[ ! -e $tmp/keys ]] || { echo "막힌 상태에서 키를 눌렀습니다" >&2; exit 1; }
+echo idle >"$tmp/status"
+for _ in $(seq 40); do [[ -e $state/draft ]] || break; sleep 0.5; done
+[[ $(cat "$tmp/claude-prompt-2.md") == $'첫 줄\n둘째 줄 재시도' ]] || { cat "$tmp/claude-prompt-2.md" >&2; exit 1; }
+echo "허더 e2e 통과"
