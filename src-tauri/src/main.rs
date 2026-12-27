@@ -79,6 +79,15 @@ fn strip_position(arg: &str) -> PathBuf {
     path.into()
 }
 
+/// macOS 입력기가 stderr에 남기는 기록이 Claude Code 화면을 어지럽히지 않게 한다.
+#[cfg(target_os = "macos")]
+fn silence_system_logs() {
+    use std::os::fd::AsRawFd;
+    if let Ok(null) = std::fs::File::options().write(true).open("/dev/null") {
+        unsafe { libc::dup2(null.as_raw_fd(), libc::STDERR_FILENO) };
+    }
+}
+
 fn fail(message: &str) -> ! {
     eprintln!("prompt-pad: {message}");
     std::process::exit(1)
@@ -124,6 +133,9 @@ fn main() {
         #[cfg(target_os = "macos")]
         previous_app: objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication(),
     };
+
+    #[cfg(target_os = "macos")]
+    silence_system_logs();
 
     tauri::Builder::default()
         .plugin(
